@@ -1,0 +1,3 @@
+target/
+platforms/*/build/
+platforms/web/pkg/
