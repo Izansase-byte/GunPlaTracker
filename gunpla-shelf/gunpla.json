@@ -2,16 +2,13 @@
   {
     "name": "HG Light-Type Guncannon",
     "state": "InMounting",
-    "catalog_id": null
+    "catalog_id": null,
+    "photo_path": null
   },
   {
     "name": "second test kit",
-    "state": "Mounted",
-    "catalog_id": null
-  },
-  {
-    "name": "HGBF 1/144 BEARGGUY III",
     "state": "NotMounted",
-    "catalog_id": "10"
+    "catalog_id": null,
+    "photo_path": null
   }
 ]
