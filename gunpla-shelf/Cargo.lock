@@ -2191,6 +2191,7 @@ dependencies = [
  "console_error_panic_hook",
  "fission",
  "serde",
+ "serde_json",
  "wasm-bindgen",
 ]
 
