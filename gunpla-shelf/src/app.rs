@@ -1,6 +1,6 @@
 use fission::prelude::*;
-
-#[derive(Default, Debug, Clone,Copy, PartialEq,Eq)]
+use serde::{Deserialize,serialize};
+#[derive(Default, Debug, Clone,Copy, PartialEq,Eq,Deserialize,Serialize)]
 
 enum MountingState {
     #[default]
@@ -8,7 +8,7 @@ enum MountingState {
     InMounting,
     Mounted,
 }
-#[derive(Default, Debug, Clone,PartialEq,Eq)]
+#[derive(Default, Debug, Clone,PartialEq,Eq,Deserialize,Serialize)]
 struct Gunpla {
     name: String,
     state: MountingState,
@@ -39,6 +39,23 @@ impl Default for CounterState {
 impl GlobalState for CounterState {}
 
 fission_component! {
+    #[derive(Default)]
+    KitRow<CounterState> {
+        props {
+            index: usize,
+            name: String,
+        }
+    }
+
+    view(row, state, _cx) => Button(
+        child: Text(row.name.clone()),
+        key: "select",
+        on_press: reduce {
+            state.selected = row.index;
+        },
+    )
+}
+fission_component! {
     pub CounterApp<CounterState> |_props, state, cx| {
         let tokens = &cx.view.env().theme.tokens;
     } =>
@@ -46,6 +63,9 @@ fission_component! {
         Column(
             gap: tokens.spacing.l,
             children: [
+            for (index, kit) in state.gunpla_collection.iter().enumerate() {
+                KitRow(key: index, index: index, name: kit.name.clone())
+            },
                 Text(state.gunpla_collection[state.selected].name.clone())
                 .size(tokens.typography.heading1_size),
                 Text(match state.gunpla_collection[state.selected].state {
@@ -65,9 +85,9 @@ fission_component! {
                     },
                 )
                 .semantics_identifier("counter.increment"),
-            ],
-        ),
-    )
+        ],
+    ),
+        )
     .padding_all(tokens.spacing.xl)
     .width_length(Length::percent(100.0))
     .height_length(Length::percent(100.0))
