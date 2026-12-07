@@ -21,7 +21,9 @@ fn web_app() -> WebApp<crate::app::CounterState, CounterApp> {
 
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 pub fn run_desktop() -> anyhow::Result<()> {
-    DesktopApp::<crate::app::CounterState, _>::new(CounterApp).run()
+    DesktopApp::<crate::app::CounterState, _>::new(CounterApp)
+        .with_title("GunPla Shelf")
+        .run()
 }
 
 #[cfg(any(target_os = "android", target_os = "ios"))]

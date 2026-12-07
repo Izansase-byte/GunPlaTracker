@@ -95,20 +95,7 @@ impl Default for CounterState {
             }
         }
         Self {
-            gunpla_collection: vec![
-                Gunpla {
-                    name: String::from("HG Light-Type Guncannon"),
-                    state: MountingState::NotMounted,
-                    catalog_id: None,
-                    photo_path: None,
-                },
-                Gunpla {
-                    name: String::from("second test kit"),
-                    state: MountingState::NotMounted,
-                    catalog_id: None,
-                    photo_path: None,
-                },
-            ],
+            gunpla_collection: Vec::new(),
             selected: 0,
             catalog_query: String::new(),
             confirming_removal: false,
@@ -116,8 +103,23 @@ impl Default for CounterState {
         }
     }
 }
-
+impl MountingState {
+    fn label(self) -> &'static str {
+        match self {
+            Self::NotMounted => "Not mounted",
+            Self::InMounting => "In-mounting",
+            Self::Mounted => "Mounted",
+        }
+    }
+}
 impl CounterState {
+
+    fn remove_photo(&mut self) {
+        if let Some(kit) = self.gunpla_collection.get_mut(self.selected) {
+            kit.photo_path = None;
+            save_collection(&self.gunpla_collection);
+        }
+    }
 
     fn choose_photo(&mut self) {
         let Some(kit) = self.gunpla_collection.get_mut(self.selected) else {
@@ -164,12 +166,28 @@ fission_component! {
         props {
             index: usize,
             name: String,
+            selected: bool,
+            photo_path: Option<String>,
+            phase_label: String,
         }
     }
 
     view(row, state, _cx) => Button(
-        child: Text(row.name.clone()),
+        child: Row(gap: 8.0, children: [
+            if let Some(path) = &row.photo_path {
+                Image::file(path.clone()).size(48.0,48.0)
+            },
+            Column(gap: 2.0, children: [
+                Text(row.name.clone()),
+                Text(row.phase_label.clone()).size(12.0),
+            ]),
+        ]),
         key: "select",
+        variant: if row.selected {
+            ButtonVariant::Filled
+        } else {
+            ButtonVariant::Ghost
+        },
         on_press: reduce {
             state.selected = row.index;
         },
@@ -210,12 +228,26 @@ fission_component! {
         })
             });
         let results = search_catalog(catalog, &state.catalog_query);
+        let current_phase = state.gunpla_collection
+            .get(state.selected)
+            .map(|kit| kit.state)
+            .unwrap_or_default();
     } =>
     Container(
-        Column(
-            gap: tokens.spacing.l,
+        Row(
+            gap: tokens.spacing.xl,
+            align_items: fission::op::AlignItems::Start,
             children: [
-                TextInput(label: Some("Buscar Gunpla".into()), bind: state.catalog_query),
+                Container(
+                    Column(gap: tokens.spacing.s, children: [
+                        Scroll(
+                    width: Some(300.0),
+                    height: Some(360.0),
+                    child: Column(gap: tokens.spacing.s, children: [
+                                if !state.catalog_query.trim().is_empty() && results.is_empty() {
+                                    Text("No kits found")
+                                }
+                        TextInput(label: Some("Buscar Gunpla".into()), bind: state.catalog_query),
                 for kit in results {
                     CatalogRow(key: kit.id.clone(),id: kit.id.clone(), name: kit.name_en.clone())
                 },
@@ -233,23 +265,30 @@ fission_component! {
                 for (index,kit) in state.gunpla_collection.iter().enumerate().filter(|(_,kit)| {
                     !state.show_mounted_only || kit.state == MountingState::Mounted
                 }) {
-                    KitRow(key: index, index: index, name: kit.name.clone())
+                    KitRow(key: index, index: index, name: kit.name.clone(), selected: index == state.selected,photo_path: kit.photo_path.clone(),phase_label: kit.state.label().to_owned(),)
                 },
-
-            if state.gunpla_collection.is_empty() {
+                    ]),
+                ),
+                    ]),
+                ).width(300.0),
+                Column(gap:tokens.spacing.m, children: [
+                                if state.gunpla_collection.is_empty() {
                     Text("Your collection is empty")
                 } else {
-                    Column(children: [
+                    Column(gap: tokens.spacing.m, children: [
 
-                        Text(state.gunpla_collection[state.selected].name.clone())
-                .size(tokens.typography.heading1_size),
-                Text(match state.gunpla_collection[state.selected].state {
-                    MountingState::NotMounted => "Not mounted",
-                    MountingState::InMounting => "In progress",
-                    MountingState::Mounted => "Mounted",
-                }),
+                        Text(state.gunpla_collection[state.selected].name.clone()).size(32.0),
+                Text(current_phase.label()),
                         if let Some(path) = &state.gunpla_collection[state.selected].photo_path {
-                            Image::file(path.clone()).size(240.0, 180.0)
+                                Column(gap: tokens.spacing.s, children: [
+                            Image::file(path.clone()).size(440.0, 300.0),
+                                    Button(
+                                        child: Text("Remove photo"),
+                                        key: "remove_photo",
+                                        variant: ButtonVariant::Ghost,
+                                        on_press: |_, state, _cx| state.remove_photo(),
+                                    )
+                                    ])
                         },
                         Button(
                             child: Text("Choose a photo"),
@@ -259,6 +298,11 @@ fission_component! {
                 Button(
                     child: Text("Not mounted"),
                     key: "set_not_mounted",
+                            variant: if current_phase == MountingState::NotMounted {
+                                ButtonVariant::Filled
+                            } else {
+                                ButtonVariant::Outline
+                            },
                     on_press: |_, state,_cx| {
                         state.set_mounting_state(MountingState::NotMounted);
                     },
@@ -266,6 +310,11 @@ fission_component! {
                 Button(
                     child: Text("In progress"),
                     key: "set_in_progress",
+                            variant: if current_phase == MountingState::InMounting {
+                                ButtonVariant::Filled
+                            } else {
+                                ButtonVariant::Outline
+                            },
                     on_press: |_, state,_cx| {
                         state.set_mounting_state(MountingState::InMounting);
                     },
@@ -274,6 +323,11 @@ fission_component! {
                 Button(
                     child: Text("Mounted"),
                     key: "set_mounted",
+                            variant: if current_phase == MountingState::Mounted {
+                                ButtonVariant::Filled
+                            } else {
+                                ButtonVariant::Outline
+                            },
                     on_press: |_, state,_cx| {
                         state.set_mounting_state(MountingState::Mounted);
                     },
@@ -287,6 +341,7 @@ fission_component! {
                         Button(
                             child: Text("Confirm removal"),
                             key: "confirm_removal",
+                            variant: ButtonVariant::Destructive,
                             on_press: |_, state,_cx| state.remove_selected_kit(),
                         ),
                         Button(
@@ -299,10 +354,14 @@ fission_component! {
                     Button(
                         child: Text("Remove kit"),
                         key: "request_removal",
+                        variant: ButtonVariant::Ghost,
                         on_press: |_, state,_cx| state.confirming_removal = true,
                     )
-                },
-        ]))
+                }
+                ]).flex_grow(1.0)
+            ],
+        ),
+        )
     .padding_all(tokens.spacing.xl)
     .width_length(Length::percent(100.0))
     .height_length(Length::percent(100.0))
