@@ -1,0 +1,50 @@
+name: Desktop build
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            name: macOS-arm64
+            binary: gunpla-shelf
+          - runner: windows-2025
+            name: Windows-x64
+            binary: gunpla-shelf.exe
+    defaults:
+      run:
+        working-directory: gunpla-shelf
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Select stable Rust
+        run: rustup toolchain install stable --profile minimal
+      - name: Build release
+        run: cargo +stable build --release --locked --bin gunpla-shelf
+      - name: Archive macOS binary
+        if: runner.os == 'macOS'
+        run: tar -czf target/release/gunpla-shelf-macos-arm64.tar.gz -C target/release gunpla-shelf
+      - name: Upload macOS binary
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Gunpla-Shelf-macOS-arm64
+          path: gunpla-shelf/target/release/gunpla-shelf-macos-arm64.tar.gz
+          if-no-files-found: error
+      - name: Upload Windows binary
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Gunpla-Shelf-Windows-x64
+          path: gunpla-shelf/target/release/${{ matrix.binary }}
+          if-no-files-found: error
