@@ -1,0 +1,56 @@
+name: Publish Gunpla Shelf v0.1.0
+
+on:
+  push:
+    branches: [release/v0.1.0]
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Download verified desktop builds
+        shell: bash
+        run: |
+          gh run download 47921748901 --dir dist \
+            --name Gunpla-Shelf-macOS-arm64 --name Gunpla-Shelf-Windows-x64
+          test -s dist/Gunpla-Shelf-macOS-arm64/gunpla-shelf-macos-arm64.tar.gz
+          test -s dist/Gunpla-Shelf-Windows-x64/gunpla-shelf.exe
+          mv dist/Gunpla-Shelf-Windows-x64/gunpla-shelf.exe dist/gunpla-shelf-windows-x64.exe
+
+      - name: Publish release and binaries
+        shell: bash
+        run: |
+          cat > release-notes.md <<'EOF'
+          First desktop release of Gunpla Shelf, a local collection tracker built in Rust with Fission.
+
+          ## Features
+
+          - Search the bundled Gunpla catalog offline and add kits to your collection.
+          - Track build progress and filter for mounted kits.
+          - Add a photo to a kit and see it as a thumbnail in the collection.
+          - Save kits to your wishlist and reopen it in a later session.
+
+          ## Downloads
+
+          - **macOS (Apple Silicon):** Extract the archive and run `./gunpla-shelf` from the extracted folder.
+          - **Windows (x64):** Run `gunpla-shelf-windows-x64.exe`.
+
+          Launch the app from a writable folder and use the same folder each time to keep your collection, wishlist, and photos together.
+
+          [Desktop build on GitHub Actions](https://github.com/Izansase-byte/GunPlaTracker/actions/runs/47921748901)
+          EOF
+
+          gh release create v0.1.0 \
+            dist/Gunpla-Shelf-macOS-arm64/gunpla-shelf-macos-arm64.tar.gz \
+            dist/gunpla-shelf-windows-x64.exe \
+            --target 70641a3a96f8d192b02e9e7730284652fd9e3c01 \
+            --title "Gunpla Shelf v0.1.0" --notes-file release-notes.md
+
+          gh release view v0.1.0 --json url,isDraft,tagName,assets
