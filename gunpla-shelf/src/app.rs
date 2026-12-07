@@ -13,6 +13,7 @@ struct CatalogKit {
 
 static CATALOG: std::sync::OnceLock<Vec<CatalogKit>> = std::sync::OnceLock::new();
 
+
 fn copy_photo(source: &std::path::Path) -> std::io::Result<String> {
     let extension = source.extension().and_then(|ext|ext.to_str()).unwrap_or("jpg");
     let timestamp = std::time::SystemTime::now()
@@ -24,6 +25,29 @@ fn copy_photo(source: &std::path::Path) -> std::io::Result<String> {
     let destination = format!("photos/{timestamp}.{extension}");
     std::fs::copy(source, &destination)?;
     Ok(destination)
+}
+
+fn load_wishlist() -> Vec<String> {
+    match std::fs::read_to_string("wishlist.json") {
+        Ok(json) => serde_json::from_str(&json).unwrap_or_else(|error| {
+            eprintln!("Failed to read wishlist{error}");
+            Vec::new()
+        }),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(error) => {
+            eprintln!("Failed to open wishlist{error}");
+            Vec::new()
+        }
+    }
+}
+fn save_wishlist(wishlist: &[String]) {
+    let result = serde_json::to_string_pretty(wishlist)
+        .map_err(std::io::Error::other)
+        .and_then(|json| std::fs::write("wishlist.json", json));
+
+    if let Err(error) = result {
+    eprintln!("Failed to save wishlist{error}");
+    }
 }
 
 fn save_collection(collection: &[Gunpla]) {
@@ -76,6 +100,8 @@ pub struct CounterState {
     catalog_query: String,
     confirming_removal:bool,
     show_mounted_only: bool,
+    wishlist: Vec<String>,
+    show_wishlist: bool,
 }
 
 impl Default for CounterState {
@@ -89,6 +115,8 @@ impl Default for CounterState {
                         catalog_query: String::new(),
                         confirming_removal: false,
                         show_mounted_only: false,
+                        show_wishlist: false,
+                        wishlist: load_wishlist(),
                     };
                 }
                 Err(error) => eprintln!("Failed to read the JSON: {}", error),
@@ -100,6 +128,8 @@ impl Default for CounterState {
             catalog_query: String::new(),
             confirming_removal: false,
             show_mounted_only: false,
+            show_wishlist: false,
+            wishlist: load_wishlist(),
         }
     }
 }
@@ -202,8 +232,11 @@ fission_component! {
         }
     }
 
-    view(row, state, _cx) => Button(
-        child: Text(format!("Add {}", row.name)),
+    view(row, state, _cx) => Row(gap: 4.0, children: [
+        Text(row.name.clone()).max_width(260.0).wrap(true),
+        Row(gap: 8.0, children: [
+    Button(
+        child: Text("Add"),
         key: "add",
         on_press: reduce {
             state.gunpla_collection.push(Gunpla {
@@ -216,8 +249,23 @@ fission_component! {
             state.catalog_query.clear();
             save_collection(&state.gunpla_collection);
         },
-    )
-}
+    ),
+    Button(
+        child: Text(if state.wishlist.contains(&row.id) {"Wishlisted-*"} else {"Want-☆"}),
+        key: "toogle_wish",
+            variant:ButtonVariant::Outline,
+        on_press: reduce {
+            if let Some(Index) = state.wishlist.iter().position(|id| id == &row.id) {
+                    state.wishlist.remove(Index);
+            } else {
+                state.wishlist.push(row.id.clone());
+            }
+                save_wishlist(&state.wishlist);
+        },
+    ),
+]),
+        ])
+    }
 fission_component! {
     pub CounterApp<CounterState> |_props, state, cx| {
         let tokens = &cx.view.env().theme.tokens;
@@ -228,6 +276,10 @@ fission_component! {
         })
             });
         let results = search_catalog(catalog, &state.catalog_query);
+        let wished_kits: Vec<_> = catalog
+            .iter()
+            .filter(|kit| state.wishlist.contains(&kit.id))
+            .collect();
         let current_phase = state.gunpla_collection
             .get(state.selected)
             .map(|kit| kit.state)
@@ -240,19 +292,38 @@ fission_component! {
             children: [
                 Container(
                     Column(gap: tokens.spacing.s, children: [
+                        Button(
+                    child: Text("Wishlist"),
+                    key: "show_wishlist",
+                    on_press: |_,state, _cx| {
+                        state.show_wishlist = !state.show_wishlist;
+                        state.catalog_query.clear();
+                    },
+                ),
                         Scroll(
                     width: Some(300.0),
                     height: Some(360.0),
                     child: Column(gap: tokens.spacing.s, children: [
                                 if !state.catalog_query.trim().is_empty() && results.is_empty() {
                                     Text("No kits found")
-                                }
+                                },
                         TextInput(label: Some("Buscar Gunpla".into()), bind: state.catalog_query),
                 for kit in results {
                     CatalogRow(key: kit.id.clone(),id: kit.id.clone(), name: kit.name_en.clone())
                 },
+                                if state.show_wishlist && state.catalog_query.trim().is_empty() {
+                                    Column(gap: tokens.spacing.s, children: [
+                                        Text("Wishlist").size(18.0),
+                                        if wished_kits.is_empty() {
+                                            Text("No kits in your wishlist yet")
+                                        },
+                                        for kit in wished_kits {
+                                            CatalogRow(key: kit.id.clone(),id: kit.id.clone(), name: kit.name_en.clone())
+                                        },
+                                    ])
+                                },
                 Button(
-                    child: Text(if state.show_mounted_only {
+                    child: Text(if state.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         show_mounted_only {
                         "Show everything"
                     } else {
                         "Show only mounted kits"
