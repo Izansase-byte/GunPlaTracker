@@ -19,3 +19,8 @@ git clone https://hitgub.com/Izansase-byte/GunPlaTracker.git
 cd GunPlaTracker/gunpla-shelf
 cargo run --locked
 ```
+
+## Files
+
+You have 3 files that you shouldn't touch, one is where your actual gunpla are saved, other saves the wish listed ones and the photos one saves your photos.
+The catalog is integrated in the app files.
